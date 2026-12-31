@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const {project,validate,selections}=require('./dist/engine.js');
+const base=()=>({dob:'1970-01-01',start:'2030-01',retire:'2030-01',endAge:62,pension:60000,ss:2000,ssStart:'2030-01',ssCola:0,spending:5000,inflation:0,spouse:0,filing:'single',accounts:Array.from({length:7},()=>({balance:10000,basis:0,contribution:0,return:0,withdrawal:1200,from:60,to:95,index:false})),features:{pension:true,ss:true,investments:true,spending:true,accounts:Array(7).fill(true)}});
+let n=0;const test=(label,fn)=>{fn();n++;console.log('PASS '+label);};
+test('Pension excluded without requiring unsupported Tier 4 inputs',()=>{const p=base();p.features.pension=false;p.pension=NaN;p.pensionSetup={mode:'tier4'};assert.equal(project(p)[0].pension,0);});
+test('SS excluded without claim date or amount',()=>{const p=base();p.features.ss=false;p.ss=null;p.ssStart='';p.ssCola=NaN;assert.equal(project(p)[0].ss,0);});
+test('All investment cash flows and balances excluded',()=>{const p=base();p.features.investments=false;p.accounts[0].balance=null;const r=project(p)[0];assert.equal(r.assets,0);assert.equal(r.income,84000);assert.equal(r.unmet,0);});
+test('Account selection excludes only the unselected accounts',()=>{const p=base();p.features.accounts=Array(7).fill(false);p.features.accounts[5]=true;p.accounts[0].balance=null;const r=project(p)[0];assert.equal(r.assets,8800);assert.equal(r.income,85200);});
+test('Excluded spending never becomes a false surplus',()=>{const p=base();p.features.spending=false;p.spending=null;const r=project(p)[0];assert.equal(r.spending,0);assert.equal(r.gap,null);});
+test('Re-enable restores values and source object is not mutated',()=>{const p=base(),original=structuredClone(p);p.features.pension=false;project(p);p.features.pension=true;assert.deepEqual(p,original);assert.equal(project(p)[0].pension,60000);});
+test('Disabled incomplete fields survive JSON save/load',()=>{const p=base();p.features.pension=false;p.pension=null;p.pensionSetup={mode:'tier4',fas:null};const loaded=JSON.parse(JSON.stringify(p));assert.deepEqual(project(p),project(loaded));loaded.features.pension=true;assert.throws(()=>validate(loaded));});
+test('Legacy scenarios retain their original enabled sections',()=>{const p=base();delete p.features;assert.equal(selections(p).pension,true);assert.equal(project(p)[0].income,92400);});
+test('Reject malformed selections and empty enabled investment set',()=>{const p=base();p.features.accounts=[];assert.throws(()=>validate(p));p.features.accounts=Array(7).fill(false);assert.throws(()=>validate(p));});
+test('Pension-only plan needs no SS, account, or spending fields',()=>{const p=base();p.features.ss=false;p.features.investments=false;p.features.spending=false;p.ss=null;p.ssStart='';p.spending=null;p.inflation=null;p.accounts=Array(7).fill(null);assert.equal(project(p)[0].income,60000);});
+console.log(n+' feature tests passed');
