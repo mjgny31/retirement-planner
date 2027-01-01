@@ -90,7 +90,7 @@ function render(){
  const net=f.pension+f.ss+f.draw+f.reserve-(f.tax||0),figs=[];
  if(R.plan.features.pension)figs.push([usd(atStart().check),`monthly pension check when you retire in ${first.year}, before tax`]);
  figs.push([usd(per(f,net)),`a month to spend at age ${f.age}${R.plan.features.investments?', including savings':''}${R.plan.features.taxes?', after federal tax':''}. Your goal that year is ${goal(f)}`]);
- figs.push([usd(left(R.last)),`left at age ${S.endAge}${worth(R.last)?', '+worth(R.last):''}${hasCash()?`. That’s ${usd(R.last.assets)} still invested and ${usd(R.last.cash)} in cash you didn’t spend`:''}`]);
+ figs.push([usd(left(R.last)),`left at age ${S.endAge}${worth(R.last)?', '+worth(R.last):''}${hasCash()&&R.last.cash>1000?`. That’s ${usd(R.last.assets)} still invested and ${usd(R.last.cash)} in cash you didn’t spend`:''}`]);
  $('figs').innerHTML=figs.map(([a,b])=>`<div><strong>${a}</strong><span>${b}</span></div>`).join('');
  remedy();income();power();savings();ages();maths();
  $('ifs').tBodies[0].innerHTML=[{label:'Nothing changes',result:R},...vars].map(({label,result:r})=>{const end=r&&r.plan.endAge;return `<tr><td>${label}</td><td>${!r?'Couldn’t be worked out':r.unknown?'Some years unknown':r.first?(M.shortfall(r).kind==='chosen'?`Below goal at age ${r.first.age}`:`<span class="bad">Short at age ${r.first.age}</span>`):`Yes, through ${end}`}</td><td>${r?usd(r.last.left)+(worth(r.last)?`<small>${worth(r.last)}</small>`:''):''}</td></tr>`;}).join('');
