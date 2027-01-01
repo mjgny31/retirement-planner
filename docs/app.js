@@ -24,7 +24,7 @@ function fill(){
 }
 function accounts(){
  const manual=S.draw==='manual',f=(i,k,l,money)=>`<label>${l}${money?'<span class="money">':''}<input data-n data-a="${i},${k}" id="a${i}_${k}" inputmode="decimal" value="${show(S.accounts[i][k])}">${money?'</span>':''}</label>`;
- $('accts').innerHTML=S.order.slice().sort((a,b)=>a-b).filter(i=>S.accounts[i].on).map(i=>`<div class="acct"><div><span>${names[i]}</span><button type="button" class="link" data-del="${i}" aria-label="Remove ${names[i]}">Remove</button></div>${f(i,'balance','Balance now',1)}<div class="two">${f(i,'contribution','You add each year',1)}${f(i,'return','Yearly growth (%)')}</div>${i===6?f(i,'basis','What you paid for it',1)+'<small>Only the gain is taxed. Leave blank to treat it all as money you paid in.</small>':''}${manual?f(i,'withdrawal','Take out each year',1)+`<div class="two">${f(i,'from','From age')}${f(i,'to','Through age')}</div><label class="check"><input type="checkbox" id="a${i}_index" data-a="${i},index" ${S.accounts[i].index?'checked':''}><span>Raise with inflation</span></label>`:''}</div>`).join('');
+ $('accts').innerHTML=S.order.slice().sort((a,b)=>a-b).filter(i=>S.accounts[i].on).map(i=>`<div class="acct"><div><span>${names[i]}</span><button type="button" class="link" data-del="${i}" aria-label="Remove ${names[i]}">Remove</button></div>${f(i,'balance','Balance now',1)}<div class="two">${f(i,'contribution','You add each year',1)}${f(i,'return','Yearly growth (%)')}</div>${i===6?f(i,'basis','What you paid for it',1)+'<small>Only the gain is taxed. Leave blank to treat it all as money you paid in.</small>':''}${manual?f(i,'withdrawal','Take out each year, before tax',1)+`<div class="two">${f(i,'from','From age')}${f(i,'to','Through age')}</div><label class="check"><input type="checkbox" id="a${i}_index" data-a="${i},index" ${S.accounts[i].index?'checked':''}><span>Take out more each year to keep up with inflation</span></label>`:''}</div>`).join('');
  const off=names.map((n,i)=>i).filter(i=>!S.accounts[i].on);
  $('add').innerHTML=off.map(i=>`<button type="button" data-add="${i}">+ ${names[i]}</button>`).join('');$('addNote').hidden=!off.length;
 }
@@ -37,18 +37,18 @@ function sync(){
  const moved=tier&&S.fasMode==='entered'&&S.fasKind==='projected'&&!!S.fasFor&&!!S.retire&&S.fasFor!==S.retire&&S.fas!==null;
  const on={fasMoved:moved,joint:S.filing==='joint',tier,service:tier&&!over,override:tier&&over,fromSalary:tier&&S.fasMode==='salary',fromFas:tier&&S.fasMode==='entered',manual:S.tier==='manual',taxes:S.taxes,jointTax:S.taxes&&S.filing==='joint',accounts:any,auto:S.draw==='auto',setAmounts:S.draw==='manual',transition:S.transition.enabled};
  document.querySelectorAll('[data-if]').forEach(e=>e.hidden=!on[e.dataset.if]);
- $('spendLabel').textContent=any&&S.draw==='manual'?'Monthly spending goal in retirement':'Monthly spending in retirement';$('spendHow').textContent=!any?'':S.draw==='manual'?'You chose your own withdrawals, so this doesn’t change how much comes out of savings. It’s the goal your income is checked against. Money you don’t spend one year is set aside for later years.':'Your plan takes what it needs from savings to reach this.';
- const later=S.spending&&S.retire>S.start&&S.inflation>0?S.spending*Math.pow(1+S.inflation/100,(Planner.month(S.retire)-Planner.month(S.start))/12):0;$('spendLater').textContent=later?`${usd(S.spending)} today is about ${usd(later)} a month when you retire in ${S.retire.slice(0,4)}. It keeps rising ${S.inflation}% a year after that.`:'';
+ $('spendLabel').textContent=any&&S.draw==='manual'?'Monthly spending goal':'Monthly spending';$('spendHow').textContent=any&&S.draw==='manual'?'The planner checks whether your pension, Social Security and set withdrawals reach this goal. Changing it doesn’t change your withdrawals.':'';$('drawNote').textContent=S.draw==='manual'?'Enter the amounts under each account above. The planner takes out only those amounts, plus any the IRS requires, even if you fall short of your spending goal. Money left over one year is saved for later.':'The planner takes out only what your pension and Social Security don’t cover.';
+ const later=S.spending&&S.retire>S.start&&S.inflation>0?S.spending*Math.pow(1+S.inflation/100,(Planner.month(S.retire)-Planner.month(S.start))/12):0;$('spendLater').textContent=later?`${usd(S.spending)} today is about ${usd(later)} a month when you retire in ${S.retire.slice(0,4)}. The planner keeps raising it ${S.inflation}% a year, so you can afford the same things.`:'';
  $('eg').hidden=!S.example;
- $('serviceNote').textContent=`As of June 30, ${S.serviceYear}, from your latest Benefit Profile. Six months is 0.5. Future years are added for you.`;
+ $('serviceNote').textContent=`Your total as of June 30, ${S.serviceYear}, from your Benefit Profile. Half a year is 0.5. The planner adds the years until you retire.`;
  const when=m=>mon[Number(m.slice(5))-1]+' '+m.slice(0,4);
- $('fasNote').textContent='The average of your highest three years in a row, as NYSTRS counts them. '+(S.fas===null||!S.retire?'':moved?`You entered it for ${when(S.fasFor)}. Your plan now retires in ${when(S.retire)}, so it becomes ${usd(M.fasAt(S,S.retire))}.`:S.fasKind==='today'&&S.retire>S.start?`With raises, that’s ${usd(M.fasAt(S,S.retire))} by ${when(S.retire)}.`:'');
+ $('fasNote').textContent='The average of your three highest-paid years in a row. NYSTRS uses it to set your pension. '+(S.fas===null||!S.retire?'':moved?`Your estimate was for ${when(S.fasFor)}. You now retire in ${when(S.retire)}, so the planner uses ${usd(M.fasAt(S,S.retire))}.`:S.fasKind==='today'&&S.retire>S.start?`With your raises, it becomes ${usd(M.fasAt(S,S.retire))} by ${when(S.retire)}.`:S.fasKind==='projected'?'The planner uses your number as it is, without adding raises.':'');
  if(moved)$('fasHere').textContent=`Use ${usd(S.fas)} for ${when(S.retire)} instead`;
  $('fasSwap').textContent=S.fasMode==='salary'?'I know my final average salary':'Estimate it from my salary';
- $('ssNote').textContent=(S.ssBasis==='today'?`The amount for age ${Number(S.ssAge.toFixed(1))} from your ssa.gov account, in today’s dollars.`:'This saved plan uses dollars as of the starting age, not today’s dollars.')+' If you’ll stop working years before then, ask ssa.gov for an estimate with no later earnings. Leave blank if you won’t get any.';
+ $('ssNote').textContent=(S.ssBasis==='today'?`The amount for age ${Number(S.ssAge.toFixed(1))} from your ssa.gov account. Enter it as shown there. The planner adds future increases.`:'In this saved plan, this is the actual amount at the age you start.')+' If you’ll stop working years earlier, ask ssa.gov for an estimate with no later earnings. Leave blank if you won’t get any.';
  if(S.dob&&S.retire){const a=M.ageAt(S.dob,S.retire);$('ageNote').textContent=a.total>0?`You’d be ${a.years}${a.months?` and ${a.months} month${a.months>1?'s':''}`:''}.`:'Check your birth date and retirement year.';}else $('ageNote').textContent='Most teachers retire July 1.';
  const late=S.transition.enabled&&S.retire&&S.start>S.retire.slice(0,4)+'-01';
- $('tNote').hidden=!late;$('tNote').textContent='This works when the plan begins by January of the year you retire. For now it is left out.';
+ $('tNote').hidden=!late;$('tNote').textContent='This can’t be used once the year you retire has started, so it’s left out.';
 }
 const plain=msg=>/age 55 or later/.test(msg)?'NYSTRS pensions start at age 55. Choose a retirement date after your 55th birthday.':/five years/.test(msg)?'You need at least 5 years of service credit for this pension.':/precede the projection start/.test(msg)?'Choose a retirement date later than this month. If you have already retired, this planner can’t model it yet.':/within the projection|Check birth date/.test(msg)?'Check your birth date, retirement year and the age your plan runs through.':/service credit|Service/.test(msg)?'Check your years of service credit.':/first eligibility/.test(msg)?'This pension’s cost-of-living dates are too early to estimate.':msg.split('\n')[0];
 function calc(){
@@ -87,15 +87,15 @@ function render(){
  $('answer').className=$('bar').className=v.chosen?'below':v.short?'short':'';$('head').textContent=v.head;$('sub').textContent=v.sub;$('barText').textContent=v.bar;
  const net=f.pension+f.ss+f.draw+f.reserve-(f.tax||0),figs=[];
  if(R.plan.features.pension)figs.push([usd(atStart().check),`monthly pension check when you retire in ${first.year}, before tax`]);
- figs.push([usd(per(f,net)),`a month to spend at age ${f.age}${R.plan.features.investments?', counting savings':''}${R.plan.features.taxes?', after federal tax':''}. Your goal that year is ${goal(f)}`]);
+ figs.push([usd(per(f,net)),`a month to spend at age ${f.age}${R.plan.features.investments?', including savings':''}${R.plan.features.taxes?', after federal tax':''}. Your goal that year is ${goal(f)}`]);
  figs.push([usd(left(R.last)),`left at age ${S.endAge}${worth(R.last)?', '+worth(R.last):''}`]);
  $('figs').innerHTML=figs.map(([a,b])=>`<div><strong>${a}</strong><span>${b}</span></div>`).join('');
  remedy();income();power();savings();ages();maths();
- $('ifs').tBodies[0].innerHTML=[{label:'Your plan as it stands',result:R},...vars].map(({label,result:r})=>{const end=r&&r.plan.endAge;return `<tr><td>${label}</td><td>${!r?'Couldn’t be worked out':r.unknown?'Some years unknown':r.first?(M.shortfall(r).kind==='chosen'?`Below goal at age ${r.first.age}`:`<span class="bad">Short at age ${r.first.age}</span>`):`Yes, through ${end}`}</td><td>${r?usd(r.last.left)+(worth(r.last)?`<small>${worth(r.last)}</small>`:''):''}</td></tr>`;}).join('');
+ $('ifs').tBodies[0].innerHTML=[{label:'Nothing changes',result:R},...vars].map(({label,result:r})=>{const end=r&&r.plan.endAge;return `<tr><td>${label}</td><td>${!r?'Couldn’t be worked out':r.unknown?'Some years unknown':r.first?(M.shortfall(r).kind==='chosen'?`Below goal at age ${r.first.age}`:`<span class="bad">Short at age ${r.first.age}</span>`):`Yes, through ${end}`}</td><td>${r?usd(r.last.left)+(worth(r.last)?`<small>${worth(r.last)}</small>`:''):''}</td></tr>`;}).join('');
  $('checks').innerHTML=notes().map(t=>`<li>${esc(t)}</li>`).join('');
  table();$('basis').innerHTML=assumptions().map(t=>`<p>${t}</p>`).join('');
 }
-const parts=()=>{const f=R.plan.features;return [[f.pension,'Pension','--c-pension',y=>y.pension],[f.ss,'Social Security','--c-ss',y=>y.ss],[f.investments||R.years.some(y=>y.reserve>1),'Savings','--c-draw',y=>y.draw+y.reserve],[R.shortYears.length>0,'Not covered','--c-short',y=>y.short||0]].filter(p=>p[0]);};
+const parts=()=>{const f=R.plan.features;return [[f.pension,'Pension','--c-pension',y=>y.pension],[f.ss,'Social Security','--c-ss',y=>y.ss],[f.investments||R.years.some(y=>y.reserve>1),'Savings','--c-draw',y=>y.draw+y.reserve],[R.shortYears.length>0,'Short of your goal','--c-short',y=>y.short||0]].filter(p=>p[0]);};
 const nice=m=>{const b=10**Math.floor(Math.log10(Math.max(m,1)/4)),s=[1,2,2.5,5,10].find(n=>n*b>=m/4)*b;return {s,top:Math.max(s,Math.ceil(m/s)*s)};};
 const short=v=>v>=1e6?'$'+Number((v/1e6).toFixed(2))+'M':v>=1000?'$'+Number((v/1000).toFixed(1))+'k':'$'+v;
 function frame(host,H,max,ys){
@@ -120,7 +120,7 @@ function income(){
  const ys=R.years.filter(y=>y.n===12),P=parts(),host=$('income');
  $('incomeKey').innerHTML=P.map(p=>`<span><i style="background:var(${p[2]})"></i>${p[1]}</span>`).join('');
  const s=R.years.find(y=>y.ss>0&&y.n===12),f=R.full;
- $('incomeText').textContent=`Each bar is one year of your life, in the actual dollars you’d get that year. `+(R.plan.features.ss&&s&&s!==f?`Until Social Security starts at ${Number(S.ssAge.toFixed(1))}, your pension${R.plan.features.investments?' and savings carry':' carries'} the plan.`:'')+(R.plan.features.taxes?' Bars include the money that goes to federal income tax.':'');
+ $('incomeText').textContent=`Each bar is one year of your life, in the actual dollars you’d get that year. `+(R.plan.features.ss&&s&&s!==f?`Until Social Security starts at ${Number(S.ssAge.toFixed(1))}, you’d live on your pension${R.plan.features.investments?' and savings':''}.`:'')+(R.plan.features.taxes?' Part of each bar goes to federal income tax.':'');
  $('growText').textContent=(S.inflation>0?`Your spending goal grows with prices, from ${goal(f)} a month at age ${f.age} to ${goal(R.last)} at age ${R.last.age}.${R.plan.features.pension?` Your pension check ${R.last.pension/R.last.n>f.pension/f.n+1?`grows much less, from ${usd(f.pension/f.n)} to ${usd(R.last.pension/R.last.n)}`:`stays at ${usd(f.pension/f.n)}`}.`:''}`:'');
  if(!ys.length){host.innerHTML='';return;}
  const tot=ys.map(y=>P.reduce((a,p)=>a+per(y,p[3](y)),0)),F=frame(host,300,Math.max(...tot),ys);
@@ -138,7 +138,7 @@ function power(){
 function savings(){
  const ys=R.years,host=$('savings'),peak=Math.max(...ys.map(y=>left(y)));$('saveSec').hidden=peak<1000;if(peak<1000)return;
  const gone=ys.find(y=>y.left<1),top=ys.reduce((a,y)=>left(y)>left(a)?y:a),any=R.plan.features.investments;
- $('saveText').textContent=`${any?'Your accounts':'Income you don’t spend'}, in the actual dollars of each year${any&&ys.some(y=>y.cash>1000)?', plus income you don’t spend, which is assumed to earn nothing':''}. ${gone?`The money runs out at age ${gone.age}.`:`The highest point is ${usd(left(top))} at age ${top.age}${worth(top)?', '+worth(top):''}.`}`;
+ $('saveText').textContent=`${any?'Your accounts':'Income you don’t spend'}, in the actual dollars of each year${any&&ys.some(y=>y.cash>1000)?'. Income you don’t spend is included, but earns nothing here':''}. ${gone?`The money runs out at age ${gone.age}.`:`The highest point is ${usd(left(top))} at age ${top.age}${worth(top)?', '+worth(top):''}.`}`;
  const F=frame(host,240,peak,ys),pts=ys.map((y,i)=>`${F.x(i)},${F.y(left(y))}`);
  host.innerHTML=`<svg viewBox="0 0 ${F.W} 240" height="240" role="img">${F.g}<path d="M${F.x(0)},${F.y(0)}L${pts.join('L')}L${F.x(ys.length-1)},${F.y(0)}Z" fill="var(--c-draw)" opacity=".2"/><path d="M${pts.join('L')}" fill="none" stroke="var(--c-draw)" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
  hover(host,ys,F,'Savings left at each age.',y=>`<b>Age ${y.age}, end of ${y.year}</b>`+row('Accounts',usd(y.assets))+(y.cash>1?row('Unspent income',usd(y.cash)):'')+row('Taken out this year',usd(y.draw)));
@@ -157,17 +157,17 @@ function maths(){
  const pc=v=>Number((v*100).toFixed(2))+'%';
  $('math').innerHTML=`<span><b>${usd(e.fas)}</b><small>final average salary</small></span>×<span><b>${pc(e.factor)}</b><small>for ${Number(e.service.toFixed(2))} years of service</small></span>${e.ageFactor<1?`×<span><b>${pc(e.ageFactor)}</b><small>after the early-retirement reduction</small></span>`:''}=<span><b>${usd(e.annual)} a year</b><small>${usd(e.monthly)} a month before tax</small></span>`;
  const free=S.tier==='tier4'?'at 62, or at 55 with 30 years of service':S.tier==='tier5'?'at 62, or at 57 with 30 years of service':'at 63, or at 58 with 30 years of service';
- $('mathText').textContent=`These are ${S.retire.slice(0,4)} dollars. `+(e.ageFactor<1?`Retiring early lowers this pension by ${pc(1-e.ageFactor)} for life. Tier ${e.tier} members get the full amount ${free}.`:`There is no early-retirement reduction. Tier ${e.tier} members get the full amount ${free}.`)+(S.fasMode==='salary'?' Final average salary is estimated from your salary and raises.':R.estimate.fas-S.fas>1?` That includes ${S.growth}% raises on the ${usd(S.fas)} you entered.`:'');
+ $('mathText').textContent=`This is your actual pension in ${S.retire.slice(0,4)}. `+(e.ageFactor<1?`Retiring early lowers this pension by ${pc(1-e.ageFactor)} for life. Tier ${e.tier} members get the full amount ${free}.`:`There is no early-retirement reduction. Tier ${e.tier} members get the full amount ${free}.`)+(S.fasMode==='salary'?' Final average salary is estimated from your salary and raises.':R.estimate.fas-S.fas>1?` The final average salary includes ${S.growth}% raises on the ${usd(S.fas)} you entered.`:'');
 }
 // Changes that would each close the gap, when the savings are there but the chosen withdrawals are too low.
-const wayText=w=>({raise:`Take ${w.pct}% more from each account`,index:'Raise my withdrawals with inflation',auto:'Let the planner take what I need',spend:`Lower my goal to ${usd(w.spending)} a month at today’s prices`})[w.id];
+const wayText=w=>({raise:`Take ${w.pct}% more from each account`,index:'Raise my withdrawals each year with inflation',auto:'Let the planner take what I need',spend:`Lower my goal to ${usd(w.spending)} a month at today’s prices`})[w.id];
 function remedy(){
  $('fix').hidden=!ways.length;
  $('ways').innerHTML=ways.map((w,i)=>`<button type="button" data-way="${i}">${wayText(w)}</button>`).join('');
 }
 function notes(){
  const o=[],e=R.estimate,f=R.plan.features,a=M.ageAt(S.dob,S.retire);
- if(e&&e.mode!=='manual')o.push('This is the largest pension option, which stops when you die. An option that keeps paying a spouse or other person lowers your monthly amount. Ask NYSTRS for the figures.');
+ if(e&&e.mode!=='manual')o.push('This pension is the largest payment option, and it stops when you die. Choosing one that keeps paying your spouse or someone else lowers your check. Ask NYSTRS for those amounts.');
  if(e?.service>=29&&e.service<30&&e.ageFactor<1||e?.service<20&&e?.service>=19)o.push(`You’d have ${Number(e.service.toFixed(2))} years of service, just under ${e.service<20?20:30}, where the pension rises sharply. Confirm your exact credit with NYSTRS before choosing a date.`);
  if(e?.fas>250000)o.push('Your final average salary is above $250,000. NYSTRS may limit how much counts.');
  if(S.salary&&S.fasMode==='salary'&&S.growth>6&&M.isTier(S))o.push('Raises this large can run into the NYSTRS 10% limit, which is applied here.');
@@ -181,7 +181,7 @@ function notes(){
  o.push('Investments grow at a steady rate here. Real markets go up and down, and a bad stretch early in retirement does the most harm.');
  return o;
 }
-const cols=()=>{const f=R.plan.features,own=buying&&S.inflation>0;return [['Age',y=>y.age+(y.n<12&&!y.transition?` (${y.n} mo.)`:'')],['Year',y=>y.year],...(f.pension?[['Pension',y=>y.pension],...(own?[['Pension, worth today',y=>y.pension/y.avg]]:[])]:[]),...(f.ss?[['Social Security',y=>y.ss]]:[]),...(R.years.some(y=>y.wages)?[['Pay',y=>y.wages]]:[]),...(parts().some(p=>p[1]==='Savings')?[['From savings',y=>y.draw+y.reserve]]:[]),...(f.taxes?[['Federal tax',y=>y.tax]]:[]),['Spending goal',y=>y.spending],['Not covered',y=>y.short],['Savings left',y=>left(y)],...(own?[['Savings left, worth today',y=>y.left/y.k]]:[])];};
+const cols=()=>{const f=R.plan.features,own=buying&&S.inflation>0;return [['Age',y=>y.age+(y.n<12&&!y.transition?` (${y.n} mo.)`:'')],['Year',y=>y.year],...(f.pension?[['Pension',y=>y.pension],...(own?[['Pension, worth today',y=>y.pension/y.avg]]:[])]:[]),...(f.ss?[['Social Security',y=>y.ss]]:[]),...(R.years.some(y=>y.wages)?[['Pay',y=>y.wages]]:[]),...(parts().some(p=>p[1]==='Savings')?[['From savings',y=>y.draw+y.reserve]]:[]),...(f.taxes?[['Federal tax',y=>y.tax]]:[]),['Spending goal',y=>y.spending],['Short of goal',y=>y.short],['Savings left',y=>left(y)],...(own?[['Savings left, worth today',y=>y.left/y.k]]:[])];};
 const cell=(v,i)=>typeof v!=='number'?v??'Unknown':i<2?v:usd(v);
 function table(){const c=cols();$('table').innerHTML=`<table><thead><tr>${c.map(x=>`<th scope="col">${x[0]}</th>`).join('')}</tr></thead><tbody>${R.years.map(y=>`<tr>${c.map((x,i)=>`<td>${esc(cell(x[1](y),i))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;}
 function assumptions(){
@@ -190,7 +190,7 @@ function assumptions(){
  if(M.isTier(S))o.push(`Pension rules: New York ${l('https://www.nysenate.gov/legislation/laws/RSS/603','Retirement and Social Security Law 603')} (ages and reductions), ${l('https://www.nysenate.gov/legislation/laws/RSS/604','604')} (benefit formulas) and ${l('https://www.nysenate.gov/legislation/laws/RSS/608','608')} (final average salary, with its 10% yearly limit). The pension starts on the first of the month. You are assumed to retire directly from teaching, with no pension loan.`);
  if(p.pensionSetup.cola)o.push(`Pension cost-of-living increases start at 62 after 5 years retired, or at 55 after 10. Each is half of inflation, between 1% and 3%, on the first $18,000 only. ${l('https://www.nysenate.gov/legislation/laws/EDN/532-A','Education Law 532-a')}.`);
  if(f.taxes)o.push(`Federal tax uses the ${l('https://www.irs.gov/pub/irs-drop/rp-26-35.pdf','IRS figures for 2027')}, growing ${p.tax.growth}% a year after that, and the standard deduction. ${S.filing==='joint'?'Your share is the tax on both incomes minus the tax on your spouse’s income alone. ':''}It leaves out tax credits, Medicare premiums, state tax and early-withdrawal penalties. In the year you retire, the tax on your pay is left out unless you add that pay.`);
- if(f.investments)o.push(`Withdrawals from pretax accounts are fully taxed. Roth withdrawals are assumed to qualify as tax-free. ${p.rmd.enabled?`Required IRS withdrawals start in ${PlannerRMD.firstYear(p)}, using the standard IRS table. That table doesn’t fit if your only beneficiary is a spouse more than 10 years younger.`:''}`);
+ if(f.investments)o.push(`Withdrawals from 403(b), 457(b) and traditional IRA accounts are fully taxed. Roth withdrawals are assumed to qualify as tax-free. ${p.rmd.enabled?`Required IRS withdrawals start in ${PlannerRMD.firstYear(p)}, using the standard IRS table. That table doesn’t fit if your only beneficiary is a spouse more than 10 years younger.`:''}`);
  o.push('Income you don’t spend is kept as cash that earns nothing, and it is used before savings.');
  return o;
 }
@@ -232,7 +232,7 @@ async function pdf(){
  title('What you entered');
  const got=[`Retire ${mon[Number(S.retire.slice(5))-1]} ${S.retire.slice(0,4)}`,S.filing==='joint'?'married, filing jointly':'single',...(S.fasMode==='salary'&&M.isTier(S)?[`salary ${usd(S.salary)} with ${S.growth}% raises`]:M.isTier(S)?[`final average salary ${usd(S.fas)} ${S.fasKind==='today'?'today':'projected for retirement'}, with ${S.growth}% raises`]:[]),...(S.ss?[`Social Security ${usd(S.ss)} a month from age ${Number(S.ssAge.toFixed(1))}`]:[]),`spending ${usd(S.spending)} a month at today’s prices`,...S.accounts.flatMap((a,i)=>a.on?[`${inForce[i]} ${usd(a.balance)}, adding ${usd(a.contribution||0)} a year, growing ${a.return}%`]:[])];
  say(got.join('; ')+'.');
- title('How sturdy is this plan?');for(const r of $('ifs').tBodies[0].rows)say(`${r.cells[0].textContent}: ${r.cells[1].textContent}. ${r.cells[2].firstChild.textContent} left at the end${r.cells[2].children[0]?', '+r.cells[2].children[0].textContent:''}.`,10.5,A,ink,1);
+ title('What if things don’t go as planned?');for(const r of $('ifs').tBodies[0].rows)say(`${r.cells[0].textContent}: ${r.cells[1].textContent}. ${r.cells[2].firstChild.textContent} left${r.cells[2].children[0]?', '+r.cells[2].children[0].textContent:''}.`,10.5,A,ink,1);
  title('Things to check');notes().forEach(t=>say('•  '+t,10.5,A,ink,3));
  page();say('Year by year, '+basis(),14,B);
  if(buying&&S.inflation>0)say('The “worth today” columns show what that money would buy at today’s prices. All other columns are actual dollars.',10.5);

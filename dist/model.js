@@ -104,8 +104,8 @@ function byAge(s,to=66){
 }
 function variants(s){
  const list=[];const add=(label,change)=>{const t=structuredClone(s);try{change(t);list.push({label,result:run(t)});}catch{list.push({label,result:null});}};
- if(s.accounts.some(a=>a.on))add('Investments earn 2 points less a year',t=>t.accounts.forEach(a=>a.return=(a.return??0)-2));
- add('Inflation runs 1 point higher',t=>{t.inflation+=1;});
+ if(s.accounts.some(a=>a.on))add('Savings grow 2% less each year',t=>t.accounts.forEach(a=>a.return=(a.return??0)-2));
+ add(`Inflation is ${Number((s.inflation+1).toFixed(2))}% a year, not ${s.inflation}%`,t=>{t.inflation+=1;});
  if(s.endAge<=105)add('You live 5 years longer',t=>{t.endAge+=5;});
  add('You spend $500 more a month',t=>{t.spending+=500;});
  // A pension typed in for one date says nothing about the next year's.
