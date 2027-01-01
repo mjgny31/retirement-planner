@@ -10,7 +10,8 @@ html=html.replace('<link rel="stylesheet"',`<meta http-equiv="Content-Security-P
 fs.writeFileSync(page,html);
 fs.writeFileSync(path.join(out,'manifest.webmanifest'),JSON.stringify({name:'NYS Teacher Retirement Planner',short_name:'NYS Retire',description:'Unofficial pension and retirement estimates for NYSTRS members.',id:'./',start_url:'./',scope:'./',display:'standalone',background_color:'#ffffff',theme_color:'#183d47',icons:[{src:'icons/icon-192.png',sizes:'192x192',type:'image/png'},{src:'icons/icon-512.png',sizes:'512x512',type:'image/png'},{src:'icons/icon-maskable.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]},null,1));
 const list=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?list(path.join(dir,e.name)):[path.relative(out,path.join(dir,e.name)).split(path.sep).join('/')]);
-const files=list(out).filter(f=>!/LICENSE/.test(f)).sort(),hash=crypto.createHash('sha256');files.forEach(f=>hash.update(f).update(fs.readFileSync(path.join(out,f))));
+fs.writeFileSync(path.join(out,'.nojekyll'),''); // GitHub Pages then serves the files as they are.
+const files=list(out).filter(f=>!/LICENSE|^\.nojekyll/.test(f)).sort(),hash=crypto.createHash('sha256');files.forEach(f=>hash.update(f).update(fs.readFileSync(path.join(out,f))));
 // Online, the newest version is used. Offline, the saved copy is.
 fs.writeFileSync(path.join(out,'sw.js'),`const CACHE='nys-planner-${hash.digest('hex').slice(0,12)}',FILES=${JSON.stringify(['./',...files])};
 addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>skipWaiting())));

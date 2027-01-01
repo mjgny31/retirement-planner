@@ -32,7 +32,7 @@
 </section>
 <section><h2><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="34" height="23" rx="4" fill="var(--i2)"/><path d="M3 15h34v5H3Z" fill="var(--i3)"/><rect x="8" y="24" width="14" height="3" rx="1.5" fill="#fff"/></svg>Social Security</h2><div class="two"><label>Start at age<select id="ssAge"></select></label><label>Monthly amount<span class="money"><input id="ss" data-n inputmode="decimal"></span></label></div><small id="ssNote"></small></section>
 <section><h2><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 37V18" stroke="var(--i2)" stroke-width="3" stroke-linecap="round"/><path d="M20 21C8 21 6 12 6 7C15 7 20 12 20 21Z" fill="var(--i2)"/><path d="M20 17C20 8 26 4 35 4C35 13 30 17 20 17Z" fill="var(--i1)"/><path d="M8 37h24" stroke="var(--i3)" stroke-width="4" stroke-linecap="round"/></svg>Your savings</h2><div id="accts" style="display:grid;gap:12px"></div><small id="addNote">Add each account you have.</small><div class="chips" id="add"></div></section>
-<section><h2><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><path d="M7 14h26l3 22H4Z" fill="var(--i2)"/><path d="M13 18v-6a7 7 0 0 1 14 0v6" fill="none" stroke="var(--i1)" stroke-width="3" stroke-linecap="round"/></svg>Your spending</h2><label>Monthly spending in retirement<span class="money"><input id="spending" data-n inputmode="decimal"></span><small>In today’s dollars. Include health insurance and property taxes. Leave out federal income tax, which is worked out for you.</small></label></section>
+<section><h2><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><path d="M7 14h26l3 22H4Z" fill="var(--i2)"/><path d="M13 18v-6a7 7 0 0 1 14 0v6" fill="none" stroke="var(--i1)" stroke-width="3" stroke-linecap="round"/></svg>Your spending</h2><label><span id="spendLabel">Monthly spending in retirement</span><span class="money"><input id="spending" data-n inputmode="decimal"></span><small>In today’s dollars. Include health insurance and property taxes. Leave out federal income tax, which is worked out for you.</small><small id="spendHow"></small></label></section>
 <div>
 <details><summary>Inflation, age and tax assumptions</summary><div class="in">
 <div class="two"><label>Yearly inflation (%)<input id="inflation" data-n inputmode="decimal"></label><label>Plan through age<input id="endAge" data-n inputmode="numeric"></label></div>
@@ -47,7 +47,7 @@
 <details data-if="accounts"><summary>How savings are drawn down</summary><div class="in">
 <label>Withdrawals<select id="draw"><option value="auto">Take what I need to cover my spending</option><option value="manual">Take set amounts I choose</option></select></label>
 <div data-if="auto" class="field">Use accounts in this order<div id="ordered"></div><small>The number is the age you can start using each account. Check your plan’s own rules: withdrawing before 59½ can bring a 10% federal penalty, which is not included here.</small></div>
-<small data-if="setAmounts">Enter each amount on its account card above.</small>
+<small data-if="setAmounts">Enter each amount on its account card above. Your plan takes out exactly those amounts, even when your spending goal needs more.</small>
 <label class="check"><input id="rmd" type="checkbox"><span>Include the yearly withdrawals the IRS requires starting at 73 or 75</span></label>
 </div></details>
 <details><summary>Pay in the year you retire</summary><div class="in">
@@ -57,7 +57,7 @@
 </div></details></div>
 </form>
 <div id="right"><div id="need" hidden></div>
-<div id="results"><section id="answer" aria-live="polite"><div><h2 id="head"></h2><p id="sub"></p></div><div id="figs"></div></section>
+<div id="results"><section id="answer" aria-live="polite"><div><h2 id="head"></h2><p id="sub"></p></div><div id="fix" hidden><p>Any one of these would close the gap:</p><div class="chips" id="ways"></div></div><p id="done" role="status"></p><div id="figs"></div></section>
 <div id="more">
 <section><h2>Where your money comes from each month</h2><p id="incomeText"></p><div class="key" id="incomeKey"></div><div class="plot" id="income"></div></section>
 <section id="powerSec"><h2>Your pension check doesn’t shrink. Prices grow.</h2><p id="powerText"></p><table class="plain" id="power"><thead><tr><th>Your age</th><th>Monthly check you’d get</th><th>What it buys, in today’s dollars</th></tr></thead><tbody></tbody></table></section>

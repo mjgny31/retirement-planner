@@ -112,6 +112,31 @@ function variants(s){
  if(s.tier!=='manual')add('You retire a year later',t=>{t.retire=(Number(t.retire.slice(0,4))+1)+t.retire.slice(4);if(t.serviceAtRetire!==null)t.serviceAtRetire=serviceAt(s,t.retire);t.transition.enabled=false;});
  return list;
 }
+// Why a plan misses its spending goal. 'chosen' means the member set withdrawals too low while the money was there.
+// 'out' means savings (or income, with no savings) could not cover it.
+function shortfall(r){
+ const ys=r.shortYears;if(!ys.length)return null;
+ const at=ys.map(y=>r.years.indexOf(y)),first=ys[0],last=ys.at(-1),f=r.plan.features;
+ return {kind:f.investments&&r.plan.funding.mode==='manual'&&ys.every(y=>y.left>1000&&y.left>y.short*1.5)?'chosen':'out',
+  first,last,count:ys.length,unbroken:at.at(-1)-at[0]+1===ys.length,toEnd:at.at(-1)===r.years.length-1,
+  worst:ys.reduce((a,y)=>y.short/y.n/y.avg>a.short/a.n/a.avg?y:a)};
+}
+// Single changes that would each cover the goal in every year, tried by running the whole plan again.
+function fixes(s){
+ const out=[],works=change=>{const t=structuredClone(s);change(t);try{const r=run(t);return !r.unknown&&!r.first;}catch{return false;}};
+ const taken=t=>t.accounts.filter(a=>a.on&&a.withdrawal>0);
+ const raise=pct=>t=>taken(t).forEach(a=>{a.withdrawal=Math.ceil(a.withdrawal*(1+pct/100));});
+ if(taken(s).length){
+  let ok=0,no=0;for(const c of [10,25,50,100]){if(works(raise(c))){ok=c;break;}no=c;}
+  if(ok){while(ok-no>1){const mid=(ok+no)>>1;if(works(raise(mid)))ok=mid;else no=mid;}out.push({id:'raise',pct:ok,apply:raise(ok)});}
+  const index=t=>taken(t).forEach(a=>{a.index=true;});
+  if(taken(s).some(a=>!a.index)&&works(index))out.push({id:'index',apply:index});
+ }
+ const auto=t=>{t.draw='auto';};if(works(auto))out.push({id:'auto',apply:auto});
+ const goal=v=>t=>{t.spending=v;};let lo=0,hi=Math.ceil(s.spending/10);
+ if(works(goal(0))){while(hi-lo>1){const mid=(lo+hi)>>1;if(works(goal(mid*10)))lo=mid;else hi=mid;}if(lo)out.push({id:'spend',spending:lo*10,apply:goal(lo*10)});}
+ return out;
+}
 // Files saved by the earlier app (formats 1 to 12) hold an engine plan.
 function fromOld(p){
  const s=blank();const q=p.pensionSetup||{mode:'manual'},f=E.selections(p),tax=p.tax||{};
@@ -151,6 +176,6 @@ function open(text){
  return s;
 }
 const save=s=>JSON.stringify({format:'teacher-planner',version:13,plan:s},null,1);
-const api={blank,fasAt,example,futureCredit,serviceAt,ageAt,missing,toPlan,run,byAge,variants,open,save,fromOld,isTier};
+const api={blank,fasAt,example,futureCredit,serviceAt,ageAt,missing,toPlan,run,byAge,variants,shortfall,fixes,open,save,fromOld,isTier};
 if(node)module.exports=api;else root.PlannerModel=api;
 })(globalThis);
