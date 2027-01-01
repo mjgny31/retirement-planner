@@ -119,7 +119,7 @@ function shortfall(r){
  const at=ys.map(y=>r.years.indexOf(y)),first=ys[0],last=ys.at(-1),f=r.plan.features;
  return {kind:f.investments&&r.plan.funding.mode==='manual'&&ys.every(y=>y.left>1000&&y.left>y.short*1.5)?'chosen':'out',
   first,last,count:ys.length,unbroken:at.at(-1)-at[0]+1===ys.length,toEnd:at.at(-1)===r.years.length-1,
-  worst:ys.reduce((a,y)=>y.short/y.n/y.avg>a.short/a.n/a.avg?y:a)};
+  worst:ys.reduce((a,y)=>y.short/y.n>a.short/a.n?y:a)};
 }
 // Single changes that would each cover the goal in every year, tried by running the whole plan again.
 function fixes(s){
