@@ -7,7 +7,7 @@ const names=['403(b)','Roth 403(b)','457(b)','Roth 457(b)','Traditional IRA','Ro
 const inForce=['403(b)','Roth 403(b)','457(b)','Roth 457(b)','traditional IRA','Roth IRA','brokerage account'];
 let S=M.example(),R=null,vars=[],ways=[],finding=0,buying=false;
 const text=['name','dob','filing','tier','draw','spouseDob','fasKind'],checks=['cola','taxes','senior','rmd'];
-const nums=['spouseIncome','service','serviceAtRetire','salary','growth','fas','pension','ss','spending','inflation','endAge','ssCola','taxGrowth','pensionTaxable','spouseGrowth','serviceRate'];
+const nums=['spouseIncome','service','serviceAtRetire','salary','growth','fas','pension','ss','spending','inflation','endAge','growthLater','ssCola','taxGrowth','pensionTaxable','spouseGrowth','serviceRate'];
 const needed={growth:3,inflation:2.5,endAge:95,pensionTaxable:100,spouseGrowth:0,serviceRate:1};
 const show=v=>v===null||v===undefined?'':Number(v.toFixed(4)).toLocaleString('en-US',{maximumFractionDigits:4});
 const parse=t=>{const x=String(t).replace(/[$,%\s]/g,'');if(x==='')return null;const n=Number(x);return Number.isFinite(n)&&n>=0?n:NaN;};
@@ -90,7 +90,7 @@ function render(){
  const net=f.pension+f.ss+f.draw+f.reserve-(f.tax||0),figs=[];
  if(R.plan.features.pension)figs.push([usd(atStart().check),`monthly pension check when you retire in ${first.year}, before tax`]);
  figs.push([usd(per(f,net)),`a month to spend at age ${f.age}${R.plan.features.investments?', including savings':''}${R.plan.features.taxes?', after federal tax':''}. Your goal that year is ${goal(f)}`]);
- figs.push([usd(left(R.last)),`left at age ${S.endAge}${worth(R.last)?', '+worth(R.last):''}`]);
+ figs.push([usd(left(R.last)),`left at age ${S.endAge}${worth(R.last)?', '+worth(R.last):''}${hasCash()?`. That’s ${usd(R.last.assets)} still invested and ${usd(R.last.cash)} in cash you didn’t spend`:''}`]);
  $('figs').innerHTML=figs.map(([a,b])=>`<div><strong>${a}</strong><span>${b}</span></div>`).join('');
  remedy();income();power();savings();ages();maths();
  $('ifs').tBodies[0].innerHTML=[{label:'Nothing changes',result:R},...vars].map(({label,result:r})=>{const end=r&&r.plan.endAge;return `<tr><td>${label}</td><td>${!r?'Couldn’t be worked out':r.unknown?'Some years unknown':r.first?(M.shortfall(r).kind==='chosen'?`Below goal at age ${r.first.age}`:`<span class="bad">Short at age ${r.first.age}</span>`):`Yes, through ${end}`}</td><td>${r?usd(r.last.left)+(worth(r.last)?`<small>${worth(r.last)}</small>`:''):''}</td></tr>`;}).join('');
@@ -148,13 +148,24 @@ function dayOne(){
  $('dayHead').textContent=`On the day you retire, in ${monthName(S.retire)}`;$('dayText').textContent=dayNote();
  $('dayTable').tBodies[0].innerHTML=a.map(x=>`<tr><td>${names[x.i]}<small>${dayParts(x)}</small></td><td>${usd(x.value)}</td></tr>`).join('')+(a.length>1?`<tr><td><b>Total</b></td><td><b>${usd(dayTotal())}</b></td></tr>`:'');
 }
+// Money taken out or received but not spent. It stays in the total, so it is always shown apart from what is invested.
+const hasCash=()=>R.plan.features.investments&&R.years.some(y=>y.cash>1000);
+const outTotal=()=>R.after.reduce((n,a)=>n+a.out,0);
+const cashNote=()=>{if(!hasCash())return '';const out=outTotal(),over=R.years.filter(y=>y.draw>1&&y.pension+y.ss+y.wages+y.draw-(y.tax||0)-y.spending>1).length;
+ return `${out>1?`You’d take ${usd(out)} out of your accounts in all. `:''}${S.draw==='manual'&&over>R.years.length/2?'Added to your other income, that’s more than you need for spending and taxes in most years. ':'In some years you’d have more coming in than you spend. '}The extra is set aside as cash that earns nothing, and it’s still counted in your total. It reaches ${usd(Math.max(...R.years.map(y=>y.cash)))}.`+(S.draw==='manual'&&over>R.years.length/2?' If you’d really spend that money, raise your monthly spending goal. If not, you could take out less.':'');};
+const eachParts=a=>`${usd(a.start)} when you retire ${a.growth<0?'-':'+'} ${usd(Math.abs(a.growth))} ${a.growth<0?'lost':'growth'}${a.added>.5?` + ${usd(a.added)} you add`:''} – ${usd(a.out)} taken out`;
+function each(){
+ $('each').hidden=!R.after.length;$('eachHead').textContent=`At age ${R.last.age}`;const last=R.last;
+ $('eachTable').tBodies[0].innerHTML=R.after.map(a=>`<tr><td>${names[a.i]}<small>${eachParts(a)}</small></td><td>${usd(a.end)}</td></tr>`).join('')+(last.cash>1?`<tr><td>Cash you didn’t spend</td><td>${usd(last.cash)}</td></tr>`:'')+(R.after.length>1||last.cash>1?`<tr><td><b>Total</b></td><td><b>${usd(last.left)}</b></td></tr>`:'');
+}
 function savings(){
  const ys=R.years,host=$('savings'),peak=Math.max(...ys.map(y=>left(y)));$('saveSec').hidden=peak<1000;if(peak<1000)return;dayOne();
  const gone=ys.find(y=>y.left<1),top=ys.reduce((a,y)=>left(y)>left(a)?y:a),any=R.plan.features.investments;
- $('saveText').textContent=`${any?'Your accounts':'Income you don’t spend'}, in the actual dollars of each year${any&&ys.some(y=>y.cash>1000)?'. Income you don’t spend is included, but earns nothing here':''}. ${gone?`The money runs out at age ${gone.age}.`:`The highest point is ${usd(left(top))} at age ${top.age}${worth(top)?', '+worth(top):''}.`}${keepNote()}`;
+ $('saveText').textContent=`${any?'Your accounts':'Income you don’t spend'}, in the actual dollars of each year. ${gone?`The money runs out at age ${gone.age}.`:`The highest point is ${usd(left(top))} at age ${top.age}${worth(top)?', '+worth(top):''}.`}${keepNote()}`;$('cashText').textContent=cashNote();each();
+ const split=hasCash();$('saveKey').innerHTML=split?'<span><i style="background:var(--c-draw)"></i>Still invested</span><span><i style="background:var(--c-pension)"></i>Cash you didn’t spend</span>':'';
  const F=frame(host,240,peak,ys),pts=ys.map((y,i)=>`${F.x(i)},${F.y(left(y))}`);
- host.innerHTML=`<svg viewBox="0 0 ${F.W} 240" height="240" role="img">${F.g}<path d="M${F.x(0)},${F.y(0)}L${pts.join('L')}L${F.x(ys.length-1)},${F.y(0)}Z" fill="var(--c-draw)" opacity=".2"/><path d="M${pts.join('L')}" fill="none" stroke="var(--c-draw)" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
- hover(host,ys,F,'Savings left at each age.',y=>`<b>Age ${y.age}, end of ${y.year}</b>`+row('Accounts',usd(y.assets))+(y.cash>1?row('Unspent income',usd(y.cash)):'')+row('Taken out this year',usd(y.draw)));
+ host.innerHTML=`<svg viewBox="0 0 ${F.W} 240" height="240" role="img">${F.g}<path d="M${F.x(0)},${F.y(0)}L${pts.join('L')}L${F.x(ys.length-1)},${F.y(0)}Z" fill="var(--c-draw)" opacity=".2"/>${split?`<path d="M${pts.join('L')}L${ys.map((y,i)=>`${F.x(i)},${F.y(y.assets)}`).reverse().join('L')}Z" fill="var(--c-pension)" opacity=".65"/>`:''}<path d="M${pts.join('L')}" fill="none" stroke="var(--c-draw)" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+ hover(host,ys,F,'Savings left at each age.',y=>`<b>Age ${y.age}, end of ${y.year}</b>`+row('Still invested',usd(y.assets))+(y.cash>1?row('Cash you didn’t spend',usd(y.cash)):'')+row('Taken out this year',usd(y.draw)));
 }
 function ages(){
  const a=M.byAge(S);$('ageSec').hidden=a.length<2;if(a.length<2)return;const max=Math.max(...a.map(x=>x.annual));
@@ -194,7 +205,7 @@ function notes(){
  o.push('Investments grow at a steady rate here. Real markets go up and down, and a bad stretch early in retirement does the most harm.');
  return o;
 }
-const cols=()=>{const f=R.plan.features,own=buying&&S.inflation>0;return [['Age',y=>y.age+(y.n<12&&!y.transition?` (${y.n} mo.)`:'')],['Year',y=>y.year],...(f.pension?[['Pension',y=>y.pension],...(own?[['Pension, worth today',y=>y.pension/y.avg]]:[])]:[]),...(f.ss?[['Social Security',y=>y.ss]]:[]),...(R.years.some(y=>y.wages)?[['Pay',y=>y.wages]]:[]),...(parts().some(p=>p[1]==='Savings')?[['From savings',y=>y.draw+y.reserve]]:[]),...(f.taxes?[['Federal tax',y=>y.tax]]:[]),['Spending goal',y=>y.spending],['Short of goal',y=>y.short],['Savings left',y=>left(y)],...(own?[['Savings left, worth today',y=>y.left/y.k]]:[])];};
+const cols=()=>{const f=R.plan.features,own=buying&&S.inflation>0;return [['Age',y=>y.age+(y.n<12&&!y.transition?` (${y.n} mo.)`:'')],['Year',y=>y.year],...(f.pension?[['Pension',y=>y.pension],...(own?[['Pension, worth today',y=>y.pension/y.avg]]:[])]:[]),...(f.ss?[['Social Security',y=>y.ss]]:[]),...(R.years.some(y=>y.wages)?[['Pay',y=>y.wages]]:[]),...(parts().some(p=>p[1]==='Savings')?[['From savings',y=>y.draw+y.reserve]]:[]),...(f.taxes?[['Federal tax',y=>y.tax]]:[]),['Spending goal',y=>y.spending],['Short of goal',y=>y.short],...(hasCash()?[['Still invested',y=>y.assets],['Unspent cash',y=>y.cash]]:[['Savings left',y=>left(y)]]),...(own?[[hasCash()?'Total left, worth today':'Savings left, worth today',y=>y.left/y.k]]:[])];};
 const cell=(v,i)=>typeof v!=='number'?v??'Unknown':i<2?v:usd(v);
 function table(){const c=cols();$('table').innerHTML=`<table><thead><tr>${c.map(x=>`<th scope="col">${x[0]}</th>`).join('')}</tr></thead><tbody>${R.years.map(y=>`<tr>${c.map((x,i)=>`<td>${esc(cell(x[1](y),i))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;}
 function assumptions(){
@@ -243,15 +254,16 @@ async function pdf(){
   let kx=x0;for(const q of P){p.drawRectangle({x:kx,y:y0-28,width:8,height:8,color:hue[q[2]]});p.drawText(q[1],{x:kx+12,y:y0-27,size:9,font:A,color:ink});kx+=30+A.widthOfTextAtSize(q[1],9);}y=y0-46;}
  if(!$('mathSec').hidden){const e=R.estimate;title('Your pension');say(`${usd(e.fas)} final average salary x ${Number((e.factor*100).toFixed(2))}% for ${Number(e.service.toFixed(2))} years${e.ageFactor<1?` x ${Number((e.ageFactor*100).toFixed(2))}% after the early-retirement reduction`:''} = ${usd(e.annual)} a year. ${$('mathText').textContent}`);}
  if(!$('powerSec').hidden){title($('powerSec').querySelector('h3').textContent);say($('powerText').textContent);for(const r of powerRows())say(`Age ${r.age} (${r.year}): ${usd(r.check)} a month, which buys what ${usd(r.buys)} buys today.`,10.5,A,ink,1);}
- if(!$('saveSec').hidden&&!$('dayOne').hidden){title(`Your savings on the day you retire, in ${monthName(S.retire)}`);for(const a of R.atRetire)say(`${names[a.i]}: ${usd(a.value)} (${dayParts(a)})`,10.5,A,ink,1);if(R.atRetire.length>1)say(`Total: ${usd(dayTotal())}`,10.5,B,ink,4);say(dayNote()+keepNote());}
+ if(!$('saveSec').hidden&&!$('dayOne').hidden){title(`Your savings on the day you retire, in ${monthName(S.retire)}`);for(const a of R.atRetire)say(`${names[a.i]}: ${usd(a.value)} (${dayParts(a)})`,10.5,A,ink,1);if(R.atRetire.length>1)say(`Total: ${usd(dayTotal())}`,10.5,B,ink,4);say(dayNote());}
+ if(R.after.length&&!$('saveSec').hidden){title(`What happens to your savings by age ${R.last.age}`);for(const a of R.after)say(`${names[a.i]}: ${usd(a.end)} (${eachParts(a)})`,10.5,A,ink,1);if(R.last.cash>1)say(`Cash you didn’t spend: ${usd(R.last.cash)}`,10.5,A,ink,1);say(`Total: ${usd(R.last.left)}`,10.5,B,ink,4);if(cashNote()+keepNote())say((cashNote()+keepNote()).trim());}
  title('What you entered');
- const got=[`Retire ${mon[Number(S.retire.slice(5))-1]} ${S.retire.slice(0,4)}`,S.filing==='joint'?'married, filing jointly':'single',...(S.fasMode==='salary'&&M.isTier(S)?[`salary ${usd(S.salary)} with ${S.growth}% raises`]:M.isTier(S)?[`final average salary ${usd(S.fas)} ${S.fasKind==='today'?'today':'projected for retirement'}, with ${S.growth}% raises`]:[]),...(S.ss?[`Social Security ${usd(S.ss)} a month from age ${Number(S.ssAge.toFixed(1))}`]:[]),`spending ${usd(S.spending)} a month at today’s prices`,...S.accounts.flatMap((a,i)=>a.on?[`${inForce[i]} ${usd(a.balance)}, adding ${usd(a.contribution||0)} a year, growing ${a.return}%${i===6&&a.keep?', still adding after you retire when income is left over':''}`]:[])];
+ const got=[`Retire ${mon[Number(S.retire.slice(5))-1]} ${S.retire.slice(0,4)}`,S.filing==='joint'?'married, filing jointly':'single',...(S.fasMode==='salary'&&M.isTier(S)?[`salary ${usd(S.salary)} with ${S.growth}% raises`]:M.isTier(S)?[`final average salary ${usd(S.fas)} ${S.fasKind==='today'?'today':'projected for retirement'}, with ${S.growth}% raises`]:[]),...(S.ss?[`Social Security ${usd(S.ss)} a month from age ${Number(S.ssAge.toFixed(1))}`]:[]),`spending ${usd(S.spending)} a month at today’s prices`,...(S.growthLater!==null&&R.plan.features.investments?[`savings growing ${S.growthLater}% a year after you retire`]:[]),...S.accounts.flatMap((a,i)=>a.on?[`${inForce[i]} ${usd(a.balance)}, adding ${usd(a.contribution||0)} a year, growing ${a.return}%${i===6&&a.keep?', still adding after you retire when income is left over':''}`]:[])];
  say(got.join('; ')+'.');
  title('What if things don’t go as planned?');for(const r of $('ifs').tBodies[0].rows)say(`${r.cells[0].textContent}: ${r.cells[1].textContent}. ${r.cells[2].firstChild.textContent} left${r.cells[2].children[0]?', '+r.cells[2].children[0].textContent:''}.`,10.5,A,ink,1);
  title('Things to check');notes().forEach(t=>say('•  '+t,10.5,A,ink,3));
  page();say('Year by year, '+basis(),14,B);
  if(buying&&S.inflation>0)say('The “worth today” columns show what that money would buy at today’s prices. All other columns are actual dollars.',10.5);
- const c=cols(),cw=512/c.length,line=(cells,f)=>{if(y<50)page();cells.forEach((t,i)=>{const s=clean(t),z=c.length>9?7.2:8.2;p.drawText(s,{x:i?50+cw*(i+1)-f.widthOfTextAtSize(s,z)-4:50,y,size:z,font:f,color:ink});});y-=13.5;};
+ const c=cols(),cw=512/c.length,line=(cells,f)=>{if(y<50)page();cells.forEach((t,i)=>{const s=clean(t),z=c.length>11?6.4:c.length>9?7.2:8.2;p.drawText(s,{x:i?50+cw*(i+1)-f.widthOfTextAtSize(s,z)-4:50,y,size:z,font:f,color:ink});});y-=13.5;};
  y-=4;const hs=c.map(x=>wrap(x[0],8.2,B,cw-5)),hn=Math.max(...hs.map(h=>h.length));for(let k=0;k<hn;k++){line(hs.map(h=>h[k-hn+h.length]??''),B);y+=3;}y-=3;R.years.forEach(r=>line(c.map((x,i)=>String(cell(x[1](r),i))),A));
  title('What this estimate assumes');const tmp=document.createElement('div');assumptions().forEach(t=>{tmp.innerHTML=t;say(tmp.textContent,9.5,A,ink,3);});
  say('Educational estimate, not an official NYSTRS figure or financial advice. Ask NYSTRS for an official estimate: 800-348-7298.',9.5,B);
@@ -259,7 +271,7 @@ async function pdf(){
 }
 // Events
 let timer;const later=()=>{clearTimeout(timer);timer=setTimeout(calc,180);};
-const limits={endAge:v=>v>=60&&v<=110&&Number.isInteger(v),inflation:v=>v<=14,growth:v=>v<=9,ssCola:v=>v<=10,taxGrowth:v=>v<=10,pensionTaxable:v=>v<=100,spouseGrowth:v=>v<=10,serviceRate:v=>v<=1,service:v=>v<=60,serviceAtRetire:v=>v<=65,salary:v=>v<=1e6,fas:v=>v<=1e6,pension:v=>v<=1e6,ss:v=>v<=9000,spending:v=>v<=1e6,return:v=>v<=30,balance:v=>v<=1e9,basis:v=>v<=1e9,contribution:v=>v<=1e6,withdrawal:v=>v<=1e7,from:v=>v>=18&&v<=110,to:v=>v>=18&&v<=110,age:v=>v>=18&&v<=110,spouseIncome:v=>v<=1e7,taxableWages:v=>v<=1e7,cashWages:v=>v<=1e7,preSpending:v=>v<=1e7};
+const limits={endAge:v=>v>=60&&v<=110&&Number.isInteger(v),inflation:v=>v<=14,growthLater:v=>v<=30,growth:v=>v<=9,ssCola:v=>v<=10,taxGrowth:v=>v<=10,pensionTaxable:v=>v<=100,spouseGrowth:v=>v<=10,serviceRate:v=>v<=1,service:v=>v<=60,serviceAtRetire:v=>v<=65,salary:v=>v<=1e6,fas:v=>v<=1e6,pension:v=>v<=1e6,ss:v=>v<=9000,spending:v=>v<=1e6,return:v=>v<=30,balance:v=>v<=1e9,basis:v=>v<=1e9,contribution:v=>v<=1e6,withdrawal:v=>v<=1e7,from:v=>v>=18&&v<=110,to:v=>v>=18&&v<=110,age:v=>v>=18&&v<=110,spouseIncome:v=>v<=1e7,taxableWages:v=>v<=1e7,cashWages:v=>v<=1e7,preSpending:v=>v<=1e7};
 $('form').addEventListener('input',e=>{
  const t=e.target,id=t.id;$('done').textContent='';if(S.example&&id!=='name')$('eg').hidden=false;
  const num=(key,set)=>{const v=parse(t.value),ok=v===null||Number.isFinite(v)&&(!limits[key]||limits[key](v));if(ok){t.removeAttribute('aria-invalid');set(v);}else t.setAttribute('aria-invalid','true');};
