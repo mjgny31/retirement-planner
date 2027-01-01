@@ -37,14 +37,14 @@ if(autoEnabled(p)){const q=p.funding;if(!Array.isArray(q.ages)||q.ages.length!==
 if(p.transition!==undefined&&(!p.transition||typeof p.transition.enabled!=='boolean'))e.push('Invalid retirement-year selection.');
 if(p.transition?.enabled){const t=p.transition;for(const k of ['taxableWages','cashWages'])ck(t[k],0,1e7,'Retirement-year '+k);if(features.spending)ck(t.preSpending,0,1e7,'Pre-retirement living costs');if(p.retire.slice(5)==='01')e.push('The transition-year option is for retirement after January.');if(p.start>p.retire.slice(0,4)+'-01')e.push('To model the transition year, start the projection by January of the retirement year and use balances as of that start.');if(month(p.dob.slice(0,7))+(p.endAge+1)*12-1<Number(p.retire.slice(0,4))*12+11)e.push('Extend the projection through December of the retirement year to include the transition.');if(p.features?.ss&&p.ss>0&&p.ssStart.slice(0,4)<=p.retire.slice(0,4)&&t.ssConfirmed!==true)e.push('Confirm Social Security reflects any earnings-test withholding in the retirement year.');}
 try{rmdEngine.validate(p);}catch(err){e.push(err.message);}if(e.length)throw Error(e.join('\n'));return p;}
-function project(p,strategy=null){validate(p);const features=selections(p);p=effective(p);p={...p,pension:pensionEngine.estimate(p).annual};const start=month(p.start),ret=month(p.retire),ss=month(p.ssStart),born=month(p.dob.slice(0,7)),end=born+(p.endAge+1)*12-1;let ac=p.accounts.map(a=>({...a,value:a.balance,cost:a.basis,firstDeposit:a.depositStart?month(a.depositStart):start,lastDeposit:a.depositEnd?month(a.depositEnd):ret-1}));const completed=[];let priorYearBalances=ac.map(a=>a.value),cash=0;const auto=autoEnabled(p);
+function project(p,strategy=null){validate(p);const features=selections(p);p=effective(p);p={...p,pension:pensionEngine.estimate(p).annual};const start=month(p.start),ret=month(p.retire),ss=month(p.ssStart),born=month(p.dob.slice(0,7)),end=born+(p.endAge+1)*12-1;let ac=p.accounts.map(a=>({...a,value:a.balance,cost:a.basis,paid:0,firstDeposit:a.depositStart?month(a.depositStart):start,lastDeposit:a.depositEnd?month(a.depositEnd):ret-1}));const completed=[];let priorYearBalances=ac.map(a=>a.value),cash=0;const auto=autoEnabled(p);
 const cola=pensionEngine.colaSchedule(p,end);
 for(let ys=start;ys<=end;ys=Math.floor(ys/12)*12+12){
  const ye=Math.min(Math.floor(ys/12)*12+11,end),opening=ac.map(a=>({...a}));
  const checkTiming=features.spending && ys>=ret && ye-ys===11;
  function run(rates){ac=opening.map(a=>({...a}));const rows=new Map();
  const real={cola:0,pension:0,ss:0,spending:0,withdrawals:Array(7).fill(0),discountSum:0};
-for(let m=ys;m<=ye;m++){const y=Math.floor(m/12);if(!rows.has(y))rows.set(y,{rmdRequired:rmdEngine.annual(p,y,priorYearBalances),rmdTopups:Array(7).fill(0),strategyWithdrawals:Array(7).fill(0),rmdDue:0,rmdAdded:0,rmdShortfall:0,strategyExtra:0,year:y,age:Math.floor((y*12+11-born)/12),months:0,retiredMonths:0,ssBeforeRetirement:0,pension:0,ss:0,spending:0,gain:0,requested:0,unmet:0,withdrawals:Array(7).fill(0),balances:Array(7).fill(0),contributions:0});const r=rows.get(y);r.lastMonth=m;r.age=Math.floor((m-born)/12);r.months++;const retired=m>=ret;
+for(let m=ys;m<=ye;m++){const y=Math.floor(m/12);if(!rows.has(y))rows.set(y,{rmdRequired:rmdEngine.annual(p,y,priorYearBalances),rmdTopups:Array(7).fill(0),strategyWithdrawals:Array(7).fill(0),rmdDue:0,rmdAdded:0,rmdShortfall:0,strategyExtra:0,year:y,age:Math.floor((y*12+11-born)/12),months:0,retiredMonths:0,ssBeforeRetirement:0,pension:0,ss:0,spending:0,gain:0,requested:0,unmet:0,withdrawals:Array(7).fill(0),balances:Array(7).fill(0),contributions:0});const r=rows.get(y);r.lastMonth=m;if(m===ret)r.atRetire=ac.map(a=>({value:a.value,paid:a.paid}));r.age=Math.floor((m-born)/12);r.months++;const retired=m>=ret;
  const factor=Math.pow(1+p.inflation/100,(m-start)/12);
  const extra=cola.get(m)??0;
  const pension=retired?p.pension/12+extra:0;
@@ -56,7 +56,7 @@ for(let m=ys;m<=ye;m++){const y=Math.floor(m/12);if(!rows.has(y))rows.set(y,{rmd
  real.pension+=pension/factor;real.spending+=spending/factor;real.ss+=benefit/factor;
  real.discountSum+=1/factor;
 
-ac.forEach((a,i)=>{const c=!retired && m>=a.firstDeposit && m<=a.lastDeposit ? a.contribution/12 : 0;a.value=Math.max(0,a.value*Math.pow(1+a.return/100,1/12)+c);if(i===6)a.cost+=c;r.contributions+=c;const first=born+Math.round(a.from*12),last=born+Math.round((a.to+1)*12)-1;const scheduled=!auto&&retired&&m>=first&&m<=last?a.withdrawal/12*(a.index?Math.pow(1+p.inflation/100,(m-Math.max(ret,first))/12):1):0;const extra=strategy&&i===strategy.account&&y>=strategy.startYear&&y<=strategy.endYear?strategy.annual/12:0;const automatic=auto&&retired&&m>=born+Math.round(p.funding.ages[i]*12)?rates[i]:0;const requested=scheduled+extra+automatic;const w=Math.min(a.value,requested);const actualExtra=Math.max(0,w-Math.min(a.value,scheduled));r.strategyWithdrawals[i]+=actualExtra;r.strategyExtra+=actualExtra;if(i===6&&a.value>0){const b=w*a.cost/a.value;r.gain+=w-b;a.cost=Math.max(0,a.cost-b);}a.value=Math.max(0,a.value-w);r.requested+=requested;r.unmet+=auto?0:requested-w;r.withdrawals[i]+=w;real.withdrawals[i]+=w/factor;r.balances[i]=a.value;});
+ac.forEach((a,i)=>{const c=!retired && m>=a.firstDeposit && m<=a.lastDeposit ? a.contribution/12 : 0;a.value=Math.max(0,a.value*Math.pow(1+(retired?a.later??a.return:a.return)/100,1/12)+c);if(i===6)a.cost+=c;a.paid+=c;r.contributions+=c;const first=born+Math.round(a.from*12),last=born+Math.round((a.to+1)*12)-1;const scheduled=!auto&&retired&&m>=first&&m<=last?a.withdrawal/12*(a.index?Math.pow(1+p.inflation/100,(m-Math.max(ret,first))/12):1):0;const extra=strategy&&i===strategy.account&&y>=strategy.startYear&&y<=strategy.endYear?strategy.annual/12:0;const automatic=auto&&retired&&m>=born+Math.round(p.funding.ages[i]*12)?rates[i]:0;const requested=scheduled+extra+automatic;const w=Math.min(a.value,requested);const actualExtra=Math.max(0,w-Math.min(a.value,scheduled));r.strategyWithdrawals[i]+=actualExtra;r.strategyExtra+=actualExtra;if(i===6&&a.value>0){const b=w*a.cost/a.value;r.gain+=w-b;a.cost=Math.max(0,a.cost-b);}a.value=Math.max(0,a.value-w);r.requested+=requested;r.unmet+=auto?0:requested-w;r.withdrawals[i]+=w;real.withdrawals[i]+=w/factor;r.balances[i]=a.value;});
 if(m%12===11){ac.forEach((a,i)=>{const need=Math.max(0,r.rmdRequired[i]-r.withdrawals[i]),topup=Math.min(a.value,need);a.value-=topup;r.withdrawals[i]+=topup;real.withdrawals[i]+=topup/factor;r.rmdTopups[i]=topup;r.rmdAdded+=topup;r.rmdShortfall+=need-topup;r.balances[i]=a.value;});}
 if(checkTiming){
  // These running totals include only cash received through the current month.
@@ -102,8 +102,12 @@ r.gap=features.spending?r.income-r.spending:null;r.assets=r.balances.reduce((a,b
    else if(result.row.gap+cash<-.01)status='Shortfall: eligible accounts insufficient';
   }
  }
+ // Keep adding to the brokerage account in retirement, only from money left over that year and only up to the amount entered.
+ const keep=p.accounts[6],extra=keep.keep===true&&counted(result.row)&&result.row.gap>0?Math.min(result.row.gap,keep.contribution*result.row.retiredMonths/12):0;
+ result.row.reinvested=extra;
+ if(extra>0){const r=result.row,a=result.accounts[6];a.value+=extra;a.cost+=extra;r.balances[6]+=extra;r.assets+=extra;r.realAssets=r.assets/Math.pow(1+p.inflation/100,(r.lastMonth-start)/12);}
  result.row.fundingStatus=status;completed.push(result.row);ac=result.accounts;priorYearBalances=ac.map(a=>a.value);
- if(counted(result.row)&&result.row.gap!==null)cash=Math.max(0,cash+result.row.gap);
+ if(counted(result.row)&&result.row.gap!==null)cash=Math.max(0,cash+result.row.gap-extra);
 }
 return rmdEngine.cashLedger(completed,p);}
 const api={types,month,validate,project,selections,effective,autoEnabled};if(typeof module!=='undefined')module.exports=api;else root.Planner=api;

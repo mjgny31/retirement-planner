@@ -11,10 +11,10 @@ function blank(now=new Date()){
  const y=now.getFullYear(),m=now.getMonth();
  return {v:13,name:'',example:false,start:y+'-'+pad(m+1),dob:'',retire:'',filing:'single',spouseIncome:null,
   tier:'',service:null,serviceYear:m>=6?y:y-1,serviceRate:1,serviceAtRetire:null,fasMode:'salary',salary:null,growth:3,fas:null,fasKind:'today',fasFor:'',pension:null,cola:true,pensionTaxable:100,
-  ss:null,ssAge:67,ssBasis:'today',ssCola:null,spending:null,inflation:2.5,endAge:95,
+  ss:null,ssAge:67,ssBasis:'today',ssCola:null,spending:null,inflation:2.5,endAge:95,growthLater:null,
   taxes:true,taxGrowth:null,senior:true,spouseDob:'',spouseGrowth:0,rmd:true,
   draw:'auto',order:[...orderDefault],ages:[...agesDefault],
-  accounts:Array.from({length:7},()=>({on:false,balance:0,contribution:0,return:5,basis:null,withdrawal:0,from:60,to:95,index:false,depositStart:'',depositEnd:''})),
+  accounts:Array.from({length:7},()=>({on:false,balance:0,contribution:0,return:5,basis:null,withdrawal:0,from:60,to:95,index:false,keep:false,depositStart:'',depositEnd:''})),
   transition:{enabled:false,taxableWages:null,cashWages:null,preSpending:null}};
 }
 function example(now=new Date()){
@@ -61,7 +61,7 @@ function toPlan(s,retire=s.retire){
  const claim=born+Math.round(s.ssAge*12),ss=s.ss||0,years=Math.max(0,claim-idx(s.start))/12;
  const setup=isTier(s)?{mode:s.tier,cola:s.cola,standardConfirmed:true,tier6Confirmed:true,serviceNow:0,serviceRate:s.serviceRate,serviceOverride:Math.round(serviceAt(s,retire)*1e6)/1e6,
    fasMode:s.fasMode==='salary'?'forecast':'entered',fas:s.fasMode==='entered'?fasAt(s,retire):null,salary:s.salary,salaryGrowth:s.growth}:{mode:'manual',cola:s.cola&&s.tier==='manual'};
- const accounts=s.accounts.map((a,i)=>({balance:a.balance||0,basis:i===6?Math.min(a.basis??a.balance??0,a.balance||0):0,contribution:a.contribution||0,return:a.return??0,withdrawal:a.withdrawal||0,from:a.from,to:a.to,index:a.index,
+ const accounts=s.accounts.map((a,i)=>({balance:a.balance||0,basis:i===6?Math.min(a.basis??a.balance??0,a.balance||0):0,contribution:a.contribution||0,return:a.return??0,withdrawal:a.withdrawal||0,from:a.from,to:a.to,index:a.index,keep:i===6&&a.keep===true,later:s.growthLater,
    depositStart:a.depositStart&&a.depositStart<retire?a.depositStart:'',depositEnd:a.depositEnd||''}));
  accounts.forEach(a=>{if(a.depositStart&&a.depositEnd&&a.depositEnd<a.depositStart)a.contribution=0,a.depositStart=a.depositEnd='';});
  const birthYear=Number(s.dob.slice(0,4)),rmdYear=birthYear+(birthYear>=1960?75:73);
@@ -83,11 +83,15 @@ function run(s){
  const years=rows.filter(r=>r.retiredMonths>0).map(r=>{
   const n=r.retiredMonths,short=r.unfundedSpending;
   return {year:r.year,age:r.age,n,k:deflate(r),avg:r.realFlows.spending>0?(r.spending-(r.preSpending||0))/r.realFlows.spending:Math.pow(1+plan.inflation/100,((r.year*12+6)-base)/12),
-   pension:r.pension,ss:r.ss-(r.transition?0:r.ssBeforeRetirement),wages:r.wageCash||0,draw:sum(r.withdrawals),reserve:r.cashUsed||0,tax:r.federalTax,spending:r.spending,short,assets:r.assets,cash:r.cashReserve,left:r.assets+(r.cashReserve||0),status:r.fundingStatus,rmd:r.rmdDue,transition:r.transition};
+   pension:r.pension,ss:r.ss-(r.transition?0:r.ssBeforeRetirement),wages:r.wageCash||0,draw:sum(r.withdrawals),reserve:r.cashUsed||0,tax:r.federalTax,spending:r.spending,short,assets:r.assets,cash:r.cashReserve,left:r.assets+(r.cashReserve||0),status:r.fundingStatus,rmd:r.rmdDue,added:r.reinvested||0,transition:r.transition};
  });
  const known=years.filter(y=>good(y.short)),first=known.find(y=>y.short/y.n>=1)||null;
  const shortYears=known.filter(y=>y.short/y.n>=1);
- return {plan,rows,years,estimate,unknown:years.length-known.length,first,shortYears,full:years.find(y=>y.n===12&&!y.transition)||years[0],last:years.at(-1),
+ const opening=rows.find(r=>r.atRetire)?.atRetire||[];
+ const atRetire=plan.accounts.flatMap((a,i)=>plan.features.investments&&plan.features.accounts[i]&&opening[i]?[{i,now:a.balance,paid:opening[i].paid,growth:opening[i].value-a.balance-opening[i].paid,value:opening[i].value}]:[]);
+ // What happens to each account after that day. Growth is whatever the withdrawals and added money don't explain.
+ const after=atRetire.map(a=>{const out=sum(rows.map(r=>r.retiredMonths?r.withdrawals[a.i]:0)),added=a.i===6?sum(years.map(y=>y.added)):0,end=rows.at(-1).balances[a.i];return {i:a.i,start:a.value,out,added,end,growth:end-a.value+out-added};});
+ return {plan,rows,years,atRetire,after,estimate,unknown:years.length-known.length,first,shortYears,full:years.find(y=>y.n===12&&!y.transition)||years[0],last:years.at(-1),
   notices:root.PlannerRMD||node?(node?require('./rmd.js'):root.PlannerRMD).warnings(plan,rows):[]};
 }
 // Pension if retiring each July 1, in today's dollars, using the same salary and service assumptions.
@@ -104,7 +108,7 @@ function byAge(s,to=66){
 }
 function variants(s){
  const list=[];const add=(label,change)=>{const t=structuredClone(s);try{change(t);list.push({label,result:run(t)});}catch{list.push({label,result:null});}};
- if(s.accounts.some(a=>a.on))add('Savings grow 2% less each year',t=>t.accounts.forEach(a=>a.return=(a.return??0)-2));
+ if(s.accounts.some(a=>a.on))add('Savings grow 2% less each year',t=>{t.accounts.forEach(a=>a.return=(a.return??0)-2);if(t.growthLater!==null)t.growthLater-=2;});
  add(`Inflation is ${Number((s.inflation+1).toFixed(2))}% a year, not ${s.inflation}%`,t=>{t.inflation+=1;});
  if(s.endAge<=105)add('You live 5 years longer',t=>{t.endAge+=5;});
  add('You spend $500 more a month',t=>{t.spending+=500;});
@@ -151,7 +155,7 @@ function fromOld(p){
   s.fasMode=q.fasMode==='forecast'?'salary':'entered';s.fas=q.fas;s.fasKind='projected';s.fasFor=p.retire;s.salary=q.salary;s.growth=q.salaryGrowth??3;
  }
  if(p.funding){s.order=[...p.funding.order];s.ages=[...p.funding.ages];}
- s.accounts=p.accounts.map((a,i)=>({on:f.investments&&f.accounts[i],balance:a.balance,contribution:a.contribution,return:a.return,basis:i===6?a.basis:null,withdrawal:a.withdrawal,from:a.from,to:a.to,index:a.index,depositStart:a.depositStart||'',depositEnd:a.depositEnd||''}));
+ s.accounts=p.accounts.map((a,i)=>({on:f.investments&&f.accounts[i],balance:a.balance,contribution:a.contribution,return:a.return,basis:i===6?a.basis:null,withdrawal:a.withdrawal,from:a.from,to:a.to,index:a.index,keep:false,depositStart:a.depositStart||'',depositEnd:a.depositEnd||''}));
  if(p.transition)s.transition={enabled:p.transition.enabled===true,taxableWages:p.transition.taxableWages??null,cashWages:p.transition.cashWages??null,preSpending:p.transition.preSpending??null};
  return s;
 }
